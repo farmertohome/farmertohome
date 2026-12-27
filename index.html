@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Farmers to Home</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f7f0;color:#222}
+header{background:#1b5e20;color:#fff;padding:18px;text-align:center}
+header h1{margin:0}header p{margin:5px 0 0}
+.top{display:flex;gap:8px;padding:12px;flex-wrap:wrap}
+input,select{padding:11px;border:1px solid #bbb;border-radius:10px;width:100%;box-sizing:border-box}
+button{background:#2e7d32;color:#fff;border:0;padding:11px 16px;border-radius:10px;cursor:pointer}
+.chips{display:flex;gap:8px;overflow:auto;padding:0 12px 12px}
+.chip{background:#fff;color:#222;border:1px solid #2e7d32;white-space:nowrap}
+.chip.active{background:#2e7d32;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px;padding:12px}
+.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 8px #0001}
+.price{color:#1b5e20;font-weight:bold;font-size:20px}
+.small{color:#666;font-size:13px}.hidden{display:none}
+.box{background:#fff;margin:12px;padding:16px;border-radius:16px}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1}.del{background:#c62828}
+.warn{background:#fff3e0;border:1px solid #ef6c00;padding:12px;border-radius:10px;color:#e65100;font-weight:bold}
+.ok{background:#e8f5e9;border:1px solid #2e7d32;padding:12px;border-radius:10px;color:#1b5e20;font-weight:bold}
+</style></head><body>
+<header><h1>🌾 Farmers to Home</h1><p>Minimum Order ₹500 • Groceries & vegetables</p></header>
+<div class="top"><div style="flex:2"><input id="search" placeholder="Search products..."></div>
+<button onclick="showCart()">Cart (<span id="cartCount">0</span>)</button>
+<button onclick="showManage()">Manage</button></div>
+<div class="chips" id="chips"></div>
+<div id="shop"><div class="grid" id="products">Loading...</div></div>
+
+<div id="cartBox" class="box hidden"><h2>Your cart</h2><div id="cartItems"></div>
+<h3>Total: ₹<span id="total">0</span></h3><div id="minMsg"></div>
+<h3>Delivery address</h3>
+<div class="row"><input id="cname" placeholder="Name"><input id="cphone" placeholder="Phone"></div>
+<div class="row"><input id="district" placeholder="District"><input id="taluk" placeholder="Taluk"></div>
+<div class="row"><input id="village" placeholder="Village"><input id="pin" placeholder="PIN"></div>
+<input id="house" placeholder="House name / Landmark"><br><br>
+<button style="width:100%" onclick="orderWhatsApp()">Send Order on WhatsApp</button><br><br>
+<button style="width:100%;background:#555" onclick="showShop()">Back to Shop</button></div>
+
+<div id="manageBox" class="box hidden"><h2>Manage products & daily prices</h2>
+<h3>Add new product</h3>
+<div class="row"><input id="newName" placeholder="Product name"><input id="newPrice" type="number" placeholder="Price / kg"></div>
+<div class="row"><select id="newCat"></select><button onclick="addProduct()">Add Product</button></div>
+<hr><div id="manageList"></div><br>
+<button style="width:100%;background:#555" onclick="showShop()">Back to Shop</button></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,onSnapshot,doc,updateDoc,deleteDoc,addDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyDOFSDcg82u26vYSB6ywPAX02yGvQuvaS4",authDomain:"fm2c-9c42a.firebaseapp.com",projectId:"fm2c-9c42a",storageBucket:"fm2c-9c42a.firebasestorage.app",messagingSenderId:"36939485915",appId:"1:36939485915:web:cd9909d8f695b7f90b72fe"};
+const db=getFirestore(initializeApp(firebaseConfig));
+const cats=["Rice & Grains","Dal & Pulses","Daily Essentials","Vegetables","Spices"];
+let products=[],cart=[],filter="All";
+const MANAGE_PASSWORD="F2H@Yash#2026";
+const MIN_ORDER=500;
+
+onSnapshot(collection(db,"products"),snap=>{
+ products=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.sort||999)-(b.sort||999));
+ render();renderManage();
+});
+window.setFilter=c=>{filter=c;render()};
+window.render=function(){
+ chips.innerHTML=["All",...cats].map(c=>`<button class="chip ${filter==c?'active':''}" onclick="setFilter('${c}')">${c}</button>`).join("");
+ let q=search.value.toLowerCase();
+ let list=products.filter(p=>(filter=="All"||p.category==filter)&&p.name.toLowerCase().includes(q));
+ productsEl(list);
+ function productsEl(list){
+  document.getElementById("products").innerHTML=list.length?list.map(p=>`
+  <div class="card"><div class="small">${p.category}</div><h3>${p.name}</h3>
+  <div class="price">₹${p.price} <span class="small">per kg</span></div><br>
+  <select id="qty-${p.id}"><option value="0.5">500 Grams</option><option value="1" selected>1 Kg</option><option value="2">2 Kg</option><option value="5">5 Kg</option></select>
+  <br><br><button style="width:100%" onclick="addCart('${p.id}')">Add to cart</button></div>`).join(""):"No products in this category";
+ }
+}
+search.oninput=render;
+window.addCart=id=>{
+ let p=products.find(x=>x.id==id),qty=parseFloat(document.getElementById("qty-"+id).value);
+ cart.push({name:p.name,qty,amount:p.price*qty});
+ cartCount.innerText=cart.length;alert(p.name+" added");
+}
+window.showShop=()=>{shop.classList.remove("hidden");cartBox.classList.add("hidden");manageBox.classList.add("hidden")};
+window.showCart=()=>{
+ shop.classList.add("hidden");manageBox.classList.add("hidden");cartBox.classList.remove("hidden");
+ cartItems.innerHTML=cart.map((c,i)=>`<p>${i+1}. ${c.name} - ${c.qty} kg - ₹${c.amount}</p>`).join("")||"Cart empty";
+ let t=cart.reduce((s,c)=>s+c.amount,0);total.innerText=t;
+ minMsg.innerHTML=t>=MIN_ORDER?`<div class="ok">✅ Minimum order complete. You can order now.</div>`
+ :`<div class="warn">⚠️ Minimum order ₹500. Add ₹${MIN_ORDER-t} more.</div>`;
+}
+window.showManage=()=>{
+ if(prompt("Enter Manage password")!==MANAGE_PASSWORD){alert("Wrong password");return}
+ shop.classList.add("hidden");cartBox.classList.add("hidden");manageBox.classList.remove("hidden");renderManage();
+}
+function renderManage(){
+ newCat.innerHTML=cats.map(c=>`<option>${c}</option>`).join("");
+ manageList.innerHTML=products.map(p=>`<div class="row"><input id="n-${p.id}" value="${p.name}">
+ <input id="pr-${p.id}" type="number" value="${p.price}">
+ <button onclick="saveProduct('${p.id}')">Save</button>
+ <button class="del" onclick="delProduct('${p.id}')">Delete</button></div>
+ <div class="small">${p.category}</div>`).join("");
+}
+window.saveProduct=async id=>{await updateDoc(doc(db,"products",id),{name:document.getElementById("n-"+id).value,price:Number(document.getElementById("pr-"+id).value)});alert("Saved live")};
+window.delProduct=async id=>{if(confirm("Delete?"))await deleteDoc(doc(db,"products",id))};
+window.addProduct=async()=>{await addDoc(collection(db,"products"),{name:newName.value,price:Number(newPrice.value),category:newCat.value,sort:Date.now()});alert("Added live")};
+window.orderWhatsApp=()=>{
+ let t=cart.reduce((s,c)=>s+c.amount,0);
+ if(t<MIN_ORDER){alert("Minimum order ₹500. Add ₹"+(MIN_ORDER-t)+" more.");return}
+ let msg="🌾 Farmers to Home Order%0A%0A"+cart.map((c,i)=>`${i+1}. ${c.name} - ${c.qty} kg - Rs.${c.amount}`).join("%0A")
+ +`%0A%0ATotal: Rs.${t}%0A%0AName: ${cname.value}%0APhone: ${cphone.value}%0ADistrict: ${district.value}%0ATaluk: ${taluk.value}%0AVillage: ${village.value}%0APIN: ${pin.value}%0AHouse: ${house.value}`;
+ window.open("https://wa.me/918861232749?text="+msg);
+}
+</script></body></html>
