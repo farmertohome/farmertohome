@@ -20,6 +20,9 @@ button{background:#2e7d32;color:#fff;border:0;padding:11px 16px;border-radius:10
 .row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1}.del{background:#c62828}
 .warn{background:#fff3e0;border:1px solid #ef6c00;padding:12px;border-radius:10px;color:#e65100;font-weight:bold}
 .ok{background:#e8f5e9;border:1px solid #2e7d32;padding:12px;border-radius:10px;color:#1b5e20;font-weight:bold}
+.mitem{border:1px solid #ddd;border-radius:12px;padding:12px;margin:10px 0}
+label{font-size:14px;display:flex;gap:6px;align-items:center}
+label input{width:auto}
 </style></head><body>
 <header><h1>🌾 Farmers to Home</h1><p>Minimum Order ₹500 • Groceries & vegetables</p></header>
 <div class="top"><div style="flex:2"><input id="search" placeholder="Search products..."></div>
@@ -39,9 +42,17 @@ button{background:#2e7d32;color:#fff;border:0;padding:11px 16px;border-radius:10
 <button style="width:100%;background:#555" onclick="showShop()">Back to Shop</button></div>
 
 <div id="manageBox" class="box hidden"><h2>Manage products & daily prices</h2>
+<h3>Add new category</h3>
+<div class="row"><input id="newCategory" placeholder="Ex: Oil, Vegetables, Pulses"><button onclick="addCategory()">Add Category</button></div>
+<div id="catList" class="small"></div>
+<hr>
 <h3>Add new product</h3>
-<div class="row"><input id="newName" placeholder="Product name"><input id="newPrice" type="number" placeholder="Price / kg"></div>
-<div class="row"><select id="newCat"></select><button onclick="addProduct()">Add Product</button></div>
+<div class="row"><input id="newName" placeholder="Product name"><input id="newPrice" type="number" placeholder="Price"></div>
+<div class="row"><select id="newCat"></select></div>
+<label><input type="checkbox" id="newFixed"> Fixed weight only for this product</label>
+<div class="row"><input id="newFixedLabel" placeholder="Fixed weight ex: 1 Litre / 500g / 1 packet"></div>
+<label><input type="checkbox" id="newLimit2"> Customer can order maximum 2 only</label><br>
+<button style="width:100%" onclick="addProduct()">Add Product</button>
 <hr><div id="manageList"></div><br>
 <button style="width:100%;background:#555" onclick="showShop()">Back to Shop</button></div>
 
@@ -50,39 +61,51 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getFirestore,collection,onSnapshot,doc,updateDoc,deleteDoc,addDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyDOFSDcg82u26vYSB6ywPAX02yGvQuvaS4",authDomain:"fm2c-9c42a.firebaseapp.com",projectId:"fm2c-9c42a",storageBucket:"fm2c-9c42a.firebasestorage.app",messagingSenderId:"36939485915",appId:"1:36939485915:web:cd9909d8f695b7f90b72fe"};
 const db=getFirestore(initializeApp(firebaseConfig));
-const cats=["Rice & Grains","Dal & Pulses","Daily Essentials","Vegetables","Spices"];
-let products=[],cart=[],filter="All";
+let baseCats=["Rice & Grains","Dal & Pulses","Daily Essentials","Vegetables","Spices"];
+let extraCats=[],products=[],cart=[],filter="All";
 const MANAGE_PASSWORD="F2H@Yash#2026";
 const MIN_ORDER=500;
+const allCats=()=>[...new Set([...baseCats,...extraCats,...products.map(p=>p.category).filter(Boolean)])];
 
 onSnapshot(collection(db,"products"),snap=>{
  products=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.sort||999)-(b.sort||999));
  render();renderManage();
 });
+onSnapshot(collection(db,"categories"),snap=>{
+ extraCats=snap.docs.map(d=>d.data().name).filter(Boolean);
+ render();renderManage();
+},e=>console.log(e));
+
 window.setFilter=c=>{filter=c;render()};
 window.render=function(){
- chips.innerHTML=["All",...cats].map(c=>`<button class="chip ${filter==c?'active':''}" onclick="setFilter('${c}')">${c}</button>`).join("");
+ chips.innerHTML=["All",...allCats()].map(c=>`<button class="chip ${filter==c?'active':''}" onclick="setFilter('${c}')">${c}</button>`).join("");
  let q=search.value.toLowerCase();
  let list=products.filter(p=>(filter=="All"||p.category==filter)&&p.name.toLowerCase().includes(q));
- productsEl(list);
- function productsEl(list){
-  document.getElementById("products").innerHTML=list.length?list.map(p=>`
+ document.getElementById("products").innerHTML=list.length?list.map(p=>`
   <div class="card"><div class="small">${p.category}</div><h3>${p.name}</h3>
-  <div class="price">₹${p.price} <span class="small">per kg</span></div><br>
-  <select id="qty-${p.id}"><option value="0.5">500 Grams</option><option value="1" selected>1 Kg</option><option value="2">2 Kg</option><option value="5">5 Kg</option></select>
+  <div class="price">₹${p.price} <span class="small">${p.fixedWeight?("for "+(p.fixedLabel||"1 pack")):"per kg"}</span></div>
+  ${p.limit2?'<div class="small">Maximum 2 only</div>':''}<br>
+  ${p.fixedWeight?`<div class="ok">${p.fixedLabel||"1 pack"}</div>`:
+  `<select id="qty-${p.id}"><option value="0.5">500 Grams</option><option value="1" selected>1 Kg</option><option value="2">2 Kg</option><option value="5">5 Kg</option></select>`}
   <br><br><button style="width:100%" onclick="addCart('${p.id}')">Add to cart</button></div>`).join(""):"No products in this category";
- }
 }
 search.oninput=render;
 window.addCart=id=>{
- let p=products.find(x=>x.id==id),qty=parseFloat(document.getElementById("qty-"+id).value);
- cart.push({name:p.name,qty,amount:p.price*qty});
+ let p=products.find(x=>x.id==id);
+ let count=cart.filter(c=>c.id==id).length;
+ if(p.limit2 && count>=2){alert("Sorry, "+p.name+" maximum 2 only");return}
+ if(p.fixedWeight){
+   cart.push({id,name:p.name,qtyLabel:p.fixedLabel||"1 pack",amount:Number(p.price)});
+ }else{
+   let qty=parseFloat(document.getElementById("qty-"+id).value);
+   cart.push({id,name:p.name,qtyLabel:qty+" kg",amount:p.price*qty});
+ }
  cartCount.innerText=cart.length;alert(p.name+" added");
 }
 window.showShop=()=>{shop.classList.remove("hidden");cartBox.classList.add("hidden");manageBox.classList.add("hidden")};
 window.showCart=()=>{
  shop.classList.add("hidden");manageBox.classList.add("hidden");cartBox.classList.remove("hidden");
- cartItems.innerHTML=cart.map((c,i)=>`<p>${i+1}. ${c.name} - ${c.qty} kg - ₹${c.amount}</p>`).join("")||"Cart empty";
+ cartItems.innerHTML=cart.map((c,i)=>`<p>${i+1}. ${c.name} - ${c.qtyLabel} - ₹${c.amount}</p>`).join("")||"Cart empty";
  let t=cart.reduce((s,c)=>s+c.amount,0);total.innerText=t;
  minMsg.innerHTML=t>=MIN_ORDER?`<div class="ok">✅ Minimum order complete. You can order now.</div>`
  :`<div class="warn">⚠️ Minimum order ₹500. Add ₹${MIN_ORDER-t} more.</div>`;
@@ -92,20 +115,45 @@ window.showManage=()=>{
  shop.classList.add("hidden");cartBox.classList.add("hidden");manageBox.classList.remove("hidden");renderManage();
 }
 function renderManage(){
- newCat.innerHTML=cats.map(c=>`<option>${c}</option>`).join("");
- manageList.innerHTML=products.map(p=>`<div class="row"><input id="n-${p.id}" value="${p.name}">
- <input id="pr-${p.id}" type="number" value="${p.price}">
- <button onclick="saveProduct('${p.id}')">Save</button>
- <button class="del" onclick="delProduct('${p.id}')">Delete</button></div>
- <div class="small">${p.category}</div>`).join("");
+ if(!document.getElementById("newCat"))return;
+ let old=newCat.value;
+ newCat.innerHTML=allCats().map(c=>`<option>${c}</option>`).join("");
+ if(old)newCat.value=old;
+ catList.innerText="Categories: "+allCats().join(", ");
+ manageList.innerHTML=products.map(p=>`<div class="mitem">
+ <div class="row"><input id="n-${p.id}" value="${p.name}"><input id="pr-${p.id}" type="number" value="${p.price}"></div>
+ <div class="row"><select id="cat-${p.id}">${allCats().map(c=>`<option ${c==p.category?'selected':''}>${c}</option>`).join("")}</select></div>
+ <label><input type="checkbox" id="fx-${p.id}" ${p.fixedWeight?'checked':''}> Fixed weight for this product only</label>
+ <div class="row"><input id="fxl-${p.id}" placeholder="Ex: 1 Litre / 500g" value="${p.fixedLabel||''}"></div>
+ <label><input type="checkbox" id="lm-${p.id}" ${p.limit2?'checked':''}> Maximum 2 only for this product</label><br>
+ <div class="row"><button onclick="saveProduct('${p.id}')">Save</button>
+ <button class="del" onclick="delProduct('${p.id}')">Delete</button></div></div>`).join("");
 }
-window.saveProduct=async id=>{await updateDoc(doc(db,"products",id),{name:document.getElementById("n-"+id).value,price:Number(document.getElementById("pr-"+id).value)});alert("Saved live")};
+window.addCategory=async()=>{
+ let name=newCategory.value.trim();if(!name){alert("Category name type ಮಾಡಿ");return}
+ if(allCats().includes(name)){alert("ಈ category ಈಗಾಗಲೇ ಇದೆ");return}
+ await addDoc(collection(db,"categories"),{name,sort:Date.now()});
+ newCategory.value="";alert("Category added live");
+};
+window.saveProduct=async id=>{
+ await updateDoc(doc(db,"products",id),{
+  name:document.getElementById("n-"+id).value,
+  price:Number(document.getElementById("pr-"+id).value),
+  category:document.getElementById("cat-"+id).value,
+  fixedWeight:document.getElementById("fx-"+id).checked,
+  fixedLabel:document.getElementById("fxl-"+id).value,
+  limit2:document.getElementById("lm-"+id).checked
+ });alert("Saved live")};
 window.delProduct=async id=>{if(confirm("Delete?"))await deleteDoc(doc(db,"products",id))};
-window.addProduct=async()=>{await addDoc(collection(db,"products"),{name:newName.value,price:Number(newPrice.value),category:newCat.value,sort:Date.now()});alert("Added live")};
+window.addProduct=async()=>{
+ if(!newName.value||!newPrice.value){alert("Name ಮತ್ತು price ಹಾಕಿ");return}
+ await addDoc(collection(db,"products"),{name:newName.value,price:Number(newPrice.value),category:newCat.value,
+ fixedWeight:newFixed.checked,fixedLabel:newFixedLabel.value,limit2:newLimit2.checked,sort:Date.now()});
+ alert("Added live")};
 window.orderWhatsApp=()=>{
  let t=cart.reduce((s,c)=>s+c.amount,0);
  if(t<MIN_ORDER){alert("Minimum order ₹500. Add ₹"+(MIN_ORDER-t)+" more.");return}
- let msg="🌾 Farmers to Home Order%0A%0A"+cart.map((c,i)=>`${i+1}. ${c.name} - ${c.qty} kg - Rs.${c.amount}`).join("%0A")
+ let msg="🌾 Farmers to Home Order%0A%0A"+cart.map((c,i)=>`${i+1}. ${c.name} - ${c.qtyLabel} - Rs.${c.amount}`).join("%0A")
  +`%0A%0ATotal: Rs.${t}%0A%0AName: ${cname.value}%0APhone: ${cphone.value}%0ADistrict: ${district.value}%0ATaluk: ${taluk.value}%0AVillage: ${village.value}%0APIN: ${pin.value}%0AHouse: ${house.value}`;
  window.open("https://wa.me/918861232749?text="+msg);
 }
