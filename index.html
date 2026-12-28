@@ -68,4 +68,122 @@ import {getFirestore,collection,onSnapshot,doc,updateDoc,deleteDoc,addDoc} from 
 const firebaseConfig={apiKey:"AIzaSyDOFSDcg82u26vYSB6ywPAX02yGvQuvaS4",authDomain:"fm2c-9c42a.firebaseapp.com",projectId:"fm2c-9c42a",storageBucket:"fm2c-9c42a.firebasestorage.app",messagingSenderId:"36939485915",appId:"1:36939485915:web:cd9909d8f695b7f90b72fe"};
 const db=getFirestore(initializeApp(firebaseConfig));
 let baseCats=["Rice & Grains","Dal & Pulses","Daily Essentials","Vegetables","Spices"];
-let extraCats=[],products=[],cart=[],filter="All",manage
+let extraCats=[],products=[],cart=[],filter="All",manageFilter="All";
+const MANAGE_PASSWORD="F2H@Yash#2026";
+const MIN_ORDER=500;
+const allCats=()=>[...new Set([...baseCats,...extraCats,...products.map(p=>p.category).filter(Boolean)])];
+const pType=p=>p.priceType||(p.fixedWeight?"fixed":"custom");
+const money=n=>Math.round(n*100)/100;
+onSnapshot(collection(db,"products"),snap=>{
+ products=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.sort||999)-(b.sort||999));
+ render();renderManage();
+});
+onSnapshot(collection(db,"categories"),snap=>{
+ extraCats=snap.docs.map(d=>d.data().name).filter(Boolean);
+ render();renderManage();
+},e=>console.log(e));
+window.setFilter=c=>{filter=c;render()};
+window.setManageFilter=c=>{manageFilter=c;renderManage()};
+window.render=function(){
+ chips.innerHTML=["All",...allCats()].map(c=>`<button class="chip ${filter==c?'active':''}" onclick="setFilter('${c}')">${c}</button>`).join("");
+ let q=search.value.toLowerCase();
+ let list=products.filter(p=>!p.hidden&&(filter=="All"||p.category==filter)&&p.name.toLowerCase().includes(q));
+ document.getElementById("products").innerHTML=list.length?list.map(p=>`
+  <div class="card"><div class="small">${p.category}</div><h3>${p.name}</h3>
+  <div class="price">₹${p.price} <span class="small">${pType(p)=="fixed"?("for "+(p.fixedLabel||"1 pack")):"per kg"}</span></div>
+  ${p.limit2?'<div class="small">Maximum 2 only</div>':''}<br>
+  ${pType(p)=="fixed"?`<div class="ok">${p.fixedLabel||"1 pack"}</div>`:
+  `<div class="row"><input id="qty-${p.id}" type="number" min="0" step="any" placeholder="How much?" oninput="updateAmt('${p.id}')">
+   <select id="unit-${p.id}" onchange="updateAmt('${p.id}')"><option value="g">Gram</option><option value="kg" selected>Kg</option></select></div>
+   <div class="small" id="amt-${p.id}">Type quantity. Ex: 250 Gram / 1 Kg</div>`}
+  <br><button style="width:100%" onclick="addCart('${p.id}')">Add to cart</button></div>`).join(""):"No products in this category";
+}
+search.oninput=render;
+window.updateAmt=id=>{
+ let p=products.find(x=>x.id==id);
+ let v=parseFloat(document.getElementById("qty-"+id).value);
+ let u=document.getElementById("unit-"+id).value;
+ let el=document.getElementById("amt-"+id);
+ if(!v||v<=0){el.innerText="Type quantity. Ex: 250 Gram / 1 Kg";return}
+ let kg=u=="g"?v/1000:v;
+ el.innerHTML=`<b>${v} ${u=="g"?"Gram":"Kg"} = ₹${money(p.price*kg)}</b>`;
+}
+window.addCart=id=>{
+ let p=products.find(x=>x.id==id);
+ let count=cart.filter(c=>c.id==id).length;
+ if(p.limit2 && count>=2){alert("Sorry, "+p.name+" maximum 2 only");return}
+ if(pType(p)=="fixed"){
+   cart.push({id,name:p.name,qtyLabel:p.fixedLabel||"1 pack",amount:Number(p.price)});
+ }else{
+   let v=parseFloat(document.getElementById("qty-"+id).value);
+   let u=document.getElementById("unit-"+id).value;
+   if(!v||v<=0){alert("How much you want type ಮಾಡಿ. Ex: 250 Gram");return}
+   let kg=u=="g"?v/1000:v;
+   cart.push({id,name:p.name,qtyLabel:v+" "+(u=="g"?"Gram":"Kg"),amount:money(p.price*kg)});
+ }
+ cartCount.innerText=cart.length;alert(p.name+" added");
+  }
+  window.showShop=()=>{shop.classList.remove("hidden");cartBox.classList.add("hidden");manageBox.classList.add("hidden")};
+window.showCart=()=>{
+ shop.classList.add("hidden");manageBox.classList.add("hidden");cartBox.classList.remove("hidden");
+ cartItems.innerHTML=cart.map((c,i)=>`<p>${i+1}. ${c.name} - ${c.qtyLabel} - ₹${c.amount}</p>`).join("")||"Cart empty";
+ let t=money(cart.reduce((s,c)=>s+c.amount,0));total.innerText=t;
+ minMsg.innerHTML=t>=MIN_ORDER?`<div class="ok">✅ Minimum order complete. You can order now.</div>`
+ :`<div class="warn">⚠️ Minimum order ₹500. Add ₹${money(MIN_ORDER-t)} more.</div>`;
+}
+window.showManage=()=>{
+ if(prompt("Enter Manage password")!==MANAGE_PASSWORD){alert("Wrong password");return}
+ shop.classList.add("hidden");cartBox.classList.add("hidden");manageBox.classList.remove("hidden");renderManage();
+}
+function renderManage(){
+ if(!document.getElementById("newCat"))return;
+ let old=newCat.value;
+ newCat.innerHTML=allCats().map(c=>`<option>${c}</option>`).join("");
+ if(old)newCat.value=old;
+ catList.innerText="Categories: "+allCats().join(", ");
+ manageChips.innerHTML=["All",...allCats()].map(c=>`<button class="chip ${manageFilter==c?'active':''}" onclick="setManageFilter('${c}')">${c}</button>`).join("");
+ let list=products.filter(p=>manageFilter=="All"||p.category==manageFilter);
+ manageList.innerHTML=list.length?list.map(p=>`<div class="mitem">
+ <div class="row"><input id="n-${p.id}" value="${p.name}"><input id="pr-${p.id}" type="number" value="${p.price}"></div>
+ <div class="row"><select id="cat-${p.id}">${allCats().map(c=>`<option ${c==p.category?'selected':''}>${c}</option>`).join("")}</select></div>
+ <label><input type="radio" name="type-${p.id}" value="fixed" ${pType(p)=="fixed"?'checked':''}> Fixed price / fixed weight only</label>
+ <label><input type="radio" name="type-${p.id}" value="custom" ${pType(p)=="custom"?'checked':''}> Customer type how much they want (Gram / Kg)</label>
+ <div class="row"><input id="fxl-${p.id}" placeholder="Fixed weight ex: 1 Litre / 500g" value="${p.fixedLabel||''}"></div>
+ <label><input type="checkbox" id="hide-${p.id}" ${p.hidden?'checked':''}> Hide from customers</label>
+ <label><input type="checkbox" id="lm-${p.id}" ${p.limit2?'checked':''}> Maximum 2 only for this product</label><br>
+ <div class="row"><button onclick="saveProduct('${p.id}')">Save</button>
+ <button class="del" onclick="delProduct('${p.id}')">Delete</button></div></div>`).join(""):"No products in this category";
+}
+window.addCategory=async()=>{
+ let name=newCategory.value.trim();if(!name){alert("Category name type ಮಾಡಿ");return}
+ if(allCats().includes(name)){alert("ಈ category ಈಗಾಗಲೇ ಇದೆ");return}
+ await addDoc(collection(db,"categories"),{name,sort:Date.now()});
+ newCategory.value="";alert("Category added live");
+};
+window.saveProduct=async id=>{
+ let type=document.querySelector(`input[name="type-${id}"]:checked`).value;
+ await updateDoc(doc(db,"products",id),{
+  name:document.getElementById("n-"+id).value,
+  price:Number(document.getElementById("pr-"+id).value),
+  category:document.getElementById("cat-"+id).value,
+  priceType:type,
+  fixedWeight:type=="fixed",
+  fixedLabel:document.getElementById("fxl-"+id).value,
+  hidden:document.getElementById("hide-"+id).checked,
+  limit2:document.getElementById("lm-"+id).checked
+ });alert("Saved live")};
+window.delProduct=async id=>{if(confirm("Delete?"))await deleteDoc(doc(db,"products",id))};
+window.addProduct=async()=>{
+ if(!newName.value||!newPrice.value){alert("Name ಮತ್ತು price ಹಾಕಿ");return}
+ let type=document.querySelector('input[name="newType"]:checked').value;
+ await addDoc(collection(db,"products"),{name:newName.value,price:Number(newPrice.value),category:newCat.value,
+ priceType:type,fixedWeight:type=="fixed",fixedLabel:newFixedLabel.value,hidden:newHidden.checked,limit2:newLimit2.checked,sort:Date.now()});
+ alert("Added live")};
+window.orderWhatsApp=()=>{
+ let t=money(cart.reduce((s,c)=>s+c.amount,0));
+ if(t<MIN_ORDER){alert("Minimum order ₹500. Add ₹"+money(MIN_ORDER-t)+" more.");return}
+ let msg="🌾 Farmers to Home Order%0A%0A"+cart.map((c,i)=>`${i+1}. ${c.name} - ${c.qtyLabel} - Rs.${c.amount}`).join("%0A")
+ +`%0A%0ATotal: Rs.${t}%0A%0AName: ${cname.value}%0APhone: ${cphone.value}%0ADistrict: ${district.value}%0ATaluk: ${taluk.value}%0AVillage: ${village.value}%0APIN: ${pin.value}%0AHouse: ${house.value}`;
+ window.open("https://wa.me/918861232749?text="+msg);
+}
+</script></body></html>
