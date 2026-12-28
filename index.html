@@ -186,4 +186,46 @@ window.orderWhatsApp=()=>{
  +`%0A%0ATotal: Rs.${t}%0A%0AName: ${cname.value}%0APhone: ${cphone.value}%0ADistrict: ${district.value}%0ATaluk: ${taluk.value}%0AVillage: ${village.value}%0APIN: ${pin.value}%0AHouse: ${house.value}`;
  window.open("https://wa.me/918861232749?text="+msg);
 }
+</script></body></html>// ORDERS - WhatsApp ಇಲ್ಲ, website ಅಲ್ಲೇ save
+let orders=[];
+let ordersBox=document.createElement("div");
+ordersBox.innerHTML=`<h3>📦 Orders</h3><div id="ordersList">Loading...</div>`;
+manageBox.appendChild(ordersBox);
+onSnapshot(collection(db,"orders"),snap=>{
+ orders=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.createdAt-a.createdAt);
+ renderOrders();
+});
+function renderOrders(){
+ let box=document.getElementById("ordersList");if(!box)return;
+ box.innerHTML=orders.length?orders.map(o=>`<div class="mitem">
+ <b>${o.orderNo}</b> - ${new Date(o.createdAt).toLocaleString()}<br>
+ <b>Status: ${o.status}</b><br>
+ ${o.items.map((c,i)=>`${i+1}. ${c.name} - ${c.qtyLabel} - ₹${c.amount}`).join("<br>")}<br>
+ <b>Total: ₹${o.total}</b><br>
+ Name: ${o.name}<br>Phone: <a href="tel:${o.phone}">${o.phone}</a><br>
+ District: ${o.district}, Taluk: ${o.taluk}<br>
+ Village: ${o.village}, PIN: ${o.pin}<br>House: ${o.house}<br><br>
+ <div class="row">
+ <button onclick="setOrderStatus('${o.id}','Packed')">Packed ✅</button>
+ <button onclick="setOrderStatus('${o.id}','Delivered')">Delivered ✅</button>
+ <button class="del" onclick="delOrder('${o.id}')">Delete</button>
+ </div></div>`).join(""):"ಇನ್ನೂ order ಬಂದಿಲ್ಲ";
+}
+window.setOrderStatus=async(id,s)=>{await updateDoc(doc(db,"orders",id),{status:s})};
+window.delOrder=async id=>{if(confirm("ಈ order delete ಮಾಡ್ಲಾ?"))await deleteDoc(doc(db,"orders",id))};
+window.orderWhatsApp=async()=>{
+ let t=money(cart.reduce((s,c)=>s+c.amount,0));
+ if(!cart.length){alert("Cart empty ಇದೆ");return}
+ if(t<MIN_ORDER){alert("Minimum order ₹500. Add ₹"+money(MIN_ORDER-t)+" more.");return}
+ if(!cname.value||!cphone.value||!village.value){alert("Name, Phone, Village ಹಾಕಿ");return}
+ let orderNo="FH"+Date.now().toString().slice(-6);
+ await addDoc(collection(db,"orders"),{
+  orderNo,items:cart,total:t,status:"New Order",
+  name:cname.value,phone:cphone.value,district:district.value,
+  taluk:taluk.value,village:village.value,pin:pin.value,house:house.value,
+  createdAt:Date.now()
+ });
+ cart=[];alert("✅ Order success!\nನಿಮ್ಮ Order Number: "+orderNo);
+ showShop();
+};
 </script></body></html>
