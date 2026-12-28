@@ -228,4 +228,23 @@ window.orderWhatsApp=async()=>{
  cart=[];alert("✅ Order success!\nನಿಮ್ಮ Order Number: "+orderNo);
  showShop();
 };
+ document.querySelectorAll("button").forEach(b=>{if(b.innerText.includes("WhatsApp"))b.innerText="Place Your Order"});
+ // Manage ಮೇಲೆ Orders button
+let topBar=document.createElement("div");
+topBar.innerHTML=`<div class="row">
+<button onclick="showOrdersOnly()" id="ordersBtn">📦 Orders</button>
+<button onclick="showProductsOnly()">🛠 Products</button></div><br>`;
+manageBox.insertBefore(topBar,manageBox.firstChild);
+ordersBox.style.display="none";
+window.showOrdersOnly=()=>{
+ [...manageBox.children].forEach(e=>e.style.display=(e==topBar||e==ordersBox)?"":"none");
+};
+window.showProductsOnly=()=>{
+ [...manageBox.children].forEach(e=>e.style.display=e==ordersBox?"none":"");
+};
+onSnapshot(collection(db,"orders"),snap=>{
+ let n=snap.docs.filter(d=>d.data().status=="New Order").length;
+ document.getElementById("ordersBtn").innerText="📦 Orders"+(n?` (${n} new)`:"");
+});
+document.querySelectorAll("button").forEach(b=>{if(b.innerText.includes("WhatsApp"))b.innerText="Place Your Order"});
 </script></body></html>
